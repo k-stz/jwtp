@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 )
@@ -37,9 +39,7 @@ func translateChars(input, replaceChars, withChars string) (output string) {
 	var buf bytes.Buffer
 	replaceRunes := []rune(replaceChars)
 	withRunes := []rune(withChars)
-	fmt.Println("WithRuntes:", withRunes)
-	for i, inputRune := range input {
-		fmt.Println("range over:", inputRune, "index:", i)
+	for _, inputRune := range input {
 		var someMatched bool = false
 		for i, replaceRune := range replaceRunes {
 			if inputRune == replaceRune {
@@ -54,6 +54,27 @@ func translateChars(input, replaceChars, withChars string) (output string) {
 		}
 	}
 	return buf.String()
+}
+
+// Basically: echo <my-input> | base64 -d
+func base64Decode(input string) string {
+	data, err := base64.StdEncoding.DecodeString(input)
+	if err != nil {
+		fmt.Println("data faield:", data)
+
+		log.Fatal("error:", err)
+	}
+	return string(data)
+}
+
+func newBD(input string) {
+	reader := strings.NewReader(input)
+	decoder := base64.NewDecoder(base64.StdEncoding, reader)
+	fmt.Println("decoded string directly to stdout:")
+	_, err := io.Copy(os.Stdout, decoder)
+	if err != nil {
+		fmt.Println("parsing didn't quite work yet:", err)
+	}
 }
 
 func main() {
@@ -73,13 +94,23 @@ func main() {
 	var trSegments []string
 	for _, segment := range segments {
 		trSegments = append(trSegments, translateChars(segment, "_-", "/+"))
+		//trSegments = append(trSegments, base64Decode(segment))
+
 	}
 
 	fmt.Println("trSegments 0:", trSegments[0])
 	fmt.Println("trSegments 1:", trSegments[1])
 	fmt.Println("trSegments 2:", trSegments[2])
 
+	// bdSegment1 := base64Decode("SEVMTE8gV09STEQK")
+	newBD(trSegments[1])
+	// fmt.Println("trSegments 1:", bdSegment1)
+
 	// fmt.Println("segments 1:", segments[1])
 	// fmt.Println("segments 2:", segments[2])
 
 }
+
+// trSegments 0: eyJhbGciOiJSUzI1NiIsImtpZCI6ImxJSTRtd3oyQlBQeEM3RXE5cF82T3B2VEgyRTQ5a09aQXpPNjVNNnZGLWMifQ
+// trSegments 1: eyJhdWQiOlsiaHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3ZjLmNsdXN0ZXIubG9jYWwiLCJrM3MiXSwiZXhwIjoxNzgxNTQ2NzY0LCJpYXQiOjE3NTAwMTA3NjQsImlzcyI6Imh0dHBzOi8va3ViZXJuZXRlcy5kZWZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsIiwianRpIjoiODM4ZTAzM2ItMzVmZi00OGI0LWFhZGItMjgwOTkzMTg5OTVlIiwia3ViZXJuZXRlcy5pbyI6eyJuYW1lc3BhY2UiOiJkZWZhdWx0Iiwibm9kZSI6eyJuYW1lIjoiazNkLW15Y2x1c3Rlci1zZXJ2ZXItMCIsInVpZCI6ImU0ZDMzODdlLTZmN2ItNGIxMC05MGE0LWFhN2YxNDA1ZDE3NCJ9LCJwb2QiOnsibmFtZSI6Im15LWN1cmwtZGVwbG95LTZmNGQ3ODljYmItNmM4OWYiLCJ1aWQiOiIxNDBhYzIzNi1mOTA1LTQ2ZDAtODUyNC1jZTIxMDBlM2M4NDQifSwic2VydmljZWFjY291bnQiOnsibmFtZSI6ImN1cmwtc2EiLCJ1aWQiOiIyMDI1ZDk5ZS00YTdkLTQwNDgtODlhNS0yNGU0NzNmY2IxYmQifSwid2FybmFmdGVyIjoxNzUwMDE0MzcxfSwibmJmIjoxNzUwMDEwNzY0LCJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQ6ZGVmYXVsdDpjdXJsLXNhIn0
+// trSegments 2: kmceOSeSY0Nnlr7TbxHqm37NGq00pu/eXox87IiCPmMJeXYujcrpMZ7Z6fr6Od4hVSYECavf+6ZvUWLDetjfzdiheyDNCtz/a7WItvhorhsQQmoPOO9jAS993s7wx7NjFsXHn67mnTBoHLpcY/YsdhGUXdl6XOXSaK1kd+31nD6mLfcBQVPmIyT065cDcKqCDpeMRhAZT545jH+fUNAlosDYfUSX4LPgnWgAjrmjzMaIafpyERTdtOF0J7lUkdRy3pKPUfoV9xOViHN3QyRvBJT8Nyrb6XPFSuXsEVgLVPR1PTIgJFb/FfnYsMNYcdYssrozTVRZZfk2msZwN8YaUQ
