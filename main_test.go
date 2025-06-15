@@ -1,17 +1,37 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
 
 func TestMain(t *testing.T) {
-	testInput := "my test input"
-	stringReader := strings.NewReader(testInput)
-	input, err := ReadInput(stringReader)
-	if err != nil {
-		t.Error("for testinput", testInput, "got error", err)
+	tc := []struct {
+		input      string
+		want       string
+		errMessage string
+	}{{
+		input:      "my test input",
+		want:       "my test input",
+		errMessage: "",
+	}, {
+		input:      "",
+		want:       "",
+		errMessage: "",
+	}}
+
+	for _, tt := range tc {
+		stringReader := strings.NewReader(tt.input)
+		got, err := ReadInput(stringReader)
+		if got != tt.want {
+			t.Error("got", got, "want", tt.want)
+		}
+		var errMsg string
+		if err != nil {
+			errMsg = err.Error()
+		}
+		if errMsg != tt.errMessage {
+			t.Error("got errMsg", errMsg, "want errMsg", tt.errMessage)
+		}
 	}
-	fmt.Println("all well, input is:", input)
 }
