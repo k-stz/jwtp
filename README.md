@@ -24,3 +24,6 @@ alias jwth="decode_jwt 1"
 alias jwtp="decode_jwt 2"
 ```
 source: Thomas Darimont, https://gist.github.com/thomasdarimont/46358bc8167fce059d83a1ebdb92b0e7
+
+# JWT
+Read more about them here: https://jwt.io/introduction

@@ -8,6 +8,8 @@ import (
 	"log"
 	"os"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func ReadInput(ioReader io.Reader) (string, error) {
@@ -29,7 +31,7 @@ func hasStdin() (hasSize bool) {
 	// '&' is a bitwise, checking if the filemode mask matches with ModeCharDevice ('c')
 	// overlaying it with AND will only be non-zero if they allign
 	if (stat.Mode() & os.ModeCharDevice) != 0 {
-		fmt.Println("λ Nothing to read from stdin: no ModeCharDevice in: pipe something into the program")
+		fmt.Println("hasStdin() Nothing to read from stdin: no ModeCharDevice in: pipe something into the program")
 		return false
 	}
 	return true
@@ -77,19 +79,29 @@ func newBD(input string) {
 	}
 }
 
+func libBD(input string) {
+	var jwt jwt.Token
+	fmt.Println("jwt", jwt)
+}
+
+// from a k3d-pod in local cluster
+const testtoken string = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImxJSTRtd3oyQlBQeEM3RXE5cF82T3B2VEgyRTQ5a09aQXpPNjVNNnZGLWMifQ.eyJhdWQiOlsiaHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3ZjLmNsdXN0ZXIubG9jYWwiLCJrM3MiXSwiZXhwIjoxNzgxNTQ2NzY0LCJpYXQiOjE3NTAwMTA3NjQsImlzcyI6Imh0dHBzOi8va3ViZXJuZXRlcy5kZWZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsIiwianRpIjoiODM4ZTAzM2ItMzVmZi00OGI0LWFhZGItMjgwOTkzMTg5OTVlIiwia3ViZXJuZXRlcy5pbyI6eyJuYW1lc3BhY2UiOiJkZWZhdWx0Iiwibm9kZSI6eyJuYW1lIjoiazNkLW15Y2x1c3Rlci1zZXJ2ZXItMCIsInVpZCI6ImU0ZDMzODdlLTZmN2ItNGIxMC05MGE0LWFhN2YxNDA1ZDE3NCJ9LCJwb2QiOnsibmFtZSI6Im15LWN1cmwtZGVwbG95LTZmNGQ3ODljYmItNmM4OWYiLCJ1aWQiOiIxNDBhYzIzNi1mOTA1LTQ2ZDAtODUyNC1jZTIxMDBlM2M4NDQifSwic2VydmljZWFjY291bnQiOnsibmFtZSI6ImN1cmwtc2EiLCJ1aWQiOiIyMDI1ZDk5ZS00YTdkLTQwNDgtODlhNS0yNGU0NzNmY2IxYmQifSwid2FybmFmdGVyIjoxNzUwMDE0MzcxfSwibmJmIjoxNzUwMDEwNzY0LCJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQ6ZGVmYXVsdDpjdXJsLXNhIn0.kmceOSeSY0Nnlr7TbxHqm37NGq00pu_eXox87IiCPmMJeXYujcrpMZ7Z6fr6Od4hVSYECavf-6ZvUWLDetjfzdiheyDNCtz_a7WItvhorhsQQmoPOO9jAS993s7wx7NjFsXHn67mnTBoHLpcY_YsdhGUXdl6XOXSaK1kd-31nD6mLfcBQVPmIyT065cDcKqCDpeMRhAZT545jH-fUNAlosDYfUSX4LPgnWgAjrmjzMaIafpyERTdtOF0J7lUkdRy3pKPUfoV9xOViHN3QyRvBJT8Nyrb6XPFSuXsEVgLVPR1PTIgJFb_FfnYsMNYcdYssrozTVRZZfk2msZwN8YaUQ"
+
 func main() {
+	var inputReader io.Reader = os.Stdin
 	if !hasStdin() {
-		os.Exit(0)
+		inputReader = strings.NewReader(testtoken)
+		fmt.Println("No Input on Stdin detected: Using default testtoken")
 	}
-	input, err := ReadInput(os.Stdin)
+	input, err := ReadInput(inputReader)
 	if err != nil {
-		fmt.Println("λ No input given, exiting.")
+		fmt.Println("ReadInput() No input given, exiting.")
 		return
 	}
 	segments := strings.Split(input, ".")
-	fmt.Println("segments 0:", segments[0])
-	fmt.Println("segments 1:", segments[1])
-	fmt.Println("segments 2:", segments[2])
+	// fmt.Println("segments 0:", segments[0])
+	// fmt.Println("segments 1:", segments[1])
+	// fmt.Println("segments 2:", segments[2])
 
 	var trSegments []string
 	for _, segment := range segments {
@@ -103,7 +115,9 @@ func main() {
 	fmt.Println("trSegments 2:", trSegments[2])
 
 	// bdSegment1 := base64Decode("SEVMTE8gV09STEQK")
-	newBD(trSegments[1])
+	newBD(trSegments[0])
+
+	// run openssl -enc -d -base64
 	// fmt.Println("trSegments 1:", bdSegment1)
 
 	// fmt.Println("segments 1:", segments[1])
