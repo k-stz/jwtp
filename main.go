@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -118,6 +119,7 @@ func getToken() (translatedSegments []string) {
 	return trSegments
 }
 
+// from jwt docs libarry example
 var tokenString string = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmb28iOiJiYXIiLCJpc3MiOiJ0ZXN0IiwiYXVkIjoic2luZ2xlIn0.QAWg1vGvnqRuCFTMcPkjZljXHh8U3L_qUjszOtQbeaA"
 
 type MyCustomClaims struct {
@@ -130,17 +132,35 @@ func main() {
 	// //newBD(trSegments[1])
 	// _ = trSegments
 
-	jwt.Parse(testtoken, keyFunc jwt.Keyfunc, options ...jwt.ParserOption)
+	// jwt.Parse(testtoken, keyFunc jwt.Keyfunc, options ...jwt.ParserOption)
 
-	token, err := jwt.ParseWithClaims(tokenString, &MyCustomClaims{}, func(token *jwt.Token) (interface{}, error) {
-		return []byte("AllYourBase"), nil
-	})
+	// token, err := jwt.ParseWithClaims(tokenString, &MyCustomClaims{}, func(token *jwt.Token) (interface{}, error) {
+	// 	return []byte("AllYourBase"), nil
+	// })
+	// if err != nil {
+	// 	log.Fatal(err)
+	// } else if claims, ok := token.Claims.(*MyCustomClaims); ok {
+	// 	fmt.Println(claims.Foo, claims.RegisteredClaims.Issuer)
+	// } else {
+	// 	log.Fatal("unknown claims type, cannot proceed")
+	// }
+	token, _, err := jwt.NewParser().ParseUnverified(testtoken, jwt.MapClaims{})
 	if err != nil {
-		log.Fatal(err)
-	} else if claims, ok := token.Claims.(*MyCustomClaims); ok {
-		fmt.Println(claims.Foo, claims.RegisteredClaims.Issuer)
+		log.Fatalf("Error parsing token: %v", err)
+	}
+
+	if claims, ok := token.Claims.(jwt.MapClaims); ok {
+		jsonBytes, err := json.MarshalIndent(claims, "", "  ")
+		if err != nil {
+			log.Fatalf("Error marshalling claims to JSON: %v", err)
+		}
+		fmt.Println(string(jsonBytes))
+
+		// for k, v := range claims {
+		// 	fmt.Printf("%s: %v\n", k, v)
+		// }
 	} else {
-		log.Fatal("unknown claims type, cannot proceed")
+		log.Println("Unable to parse claims as MapClaims")
 	}
 }
 
