@@ -1,17 +1,25 @@
 package main
 
 import (
-	"fmt"
 	"os"
+	"strings"
 	"testing"
 )
 
 // testin
 func TestTokenViaArgs(t *testing.T) {
+	// setup cli
 	os.Args[1] = testK8sToken
-	fmt.Println("Before main")
-	main()
-	fmt.Println("After main")
+
+	cfg := Config{
+		VerboseLogs: true,
+	}
+	cliOutput := cfg.Start()
+
+	expected := "140ac236-f905-46d0-8524-ce2100e3c844k"
+	if !strings.Contains(cliOutput, expected) {
+		t.Error("Expected output to contain", expected, "got cliOutput", cliOutput)
+	}
 
 }
 

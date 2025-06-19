@@ -141,10 +141,11 @@ func (cfg Config) setupLogging() io.Closer {
 	return closer
 }
 
-func main() {
-	cfg := Config{
-		VerboseLogs: true,
-	}
+func (cfg Config) parseCLIOptions() {
+
+}
+
+func (cfg Config) Start() (token string) {
 	closer := cfg.setupLogging()
 	if closer != nil {
 		defer closer.Close()
@@ -157,7 +158,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Println(parsedToken)
+	return parsedToken
+}
+
+func main() {
+	cfg := Config{
+		VerboseLogs: true,
+	}
+	output := cfg.Start()
+	fmt.Println(output)
 }
 
 // trSegments 0: eyJhbGciOiJSUzI1NiIsImtpZCI6ImxJSTRtd3oyQlBQeEM3RXE5cF82T3B2VEgyRTQ5a09aQXpPNjVNNnZGLWMifQ
