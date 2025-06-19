@@ -1,14 +1,12 @@
 package main
 
 import (
-	"bytes"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
-	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -32,57 +30,10 @@ func hasStdin() (hasSize bool) {
 	// '&' is a bitwise, checking if the filemode mask matches with ModeCharDevice ('c')
 	// overlaying it with AND will only be non-zero if they allign
 	if (stat.Mode() & os.ModeCharDevice) != 0 {
-		fmt.Println("hasStdin() Nothing to read from stdin: no ModeCharDevice in: pipe something into the program")
+		slog.Info(("Nothing on stdin: no ModeCharDevice in: pipe something into the program"))
 		return false
 	}
 	return true
-}
-
-func translateChars(input, replaceChars, withChars string) (output string) {
-	var buf bytes.Buffer
-	replaceRunes := []rune(replaceChars)
-	withRunes := []rune(withChars)
-	for _, inputRune := range input {
-		var someMatched bool = false
-		for i, replaceRune := range replaceRunes {
-			if inputRune == replaceRune {
-				buf.WriteRune(withRunes[i])
-				someMatched = true
-				break
-			}
-		}
-		if !someMatched {
-			// because non matched, write out rune unchanged
-			buf.WriteRune(inputRune)
-		}
-	}
-	return buf.String()
-}
-
-// Basically: echo <my-input> | base64 -d
-func base64Decode(input string) string {
-	data, err := base64.StdEncoding.DecodeString(input)
-	if err != nil {
-		fmt.Println("data faield:", data)
-
-		log.Fatal("error:", err)
-	}
-	return string(data)
-}
-
-func newBD(input string) {
-	reader := strings.NewReader(input)
-	decoder := base64.NewDecoder(base64.StdEncoding, reader)
-	fmt.Println("decoded string directly to stdout:")
-	_, err := io.Copy(os.Stdout, decoder)
-	if err != nil {
-		fmt.Println("parsing didn't quite work yet:", err)
-	}
-}
-
-func libBD(input string) {
-	var jwt jwt.Token
-	fmt.Println("jwt", jwt)
 }
 
 // from a k3d-pod in local cluster
@@ -106,45 +57,107 @@ func getToken() (token string) {
 	}
 	if len(os.Args) > 1 {
 		if os.Args[1] == "-test" {
-			fmt.Println("Using test Kubernetes token:", testK8sToken)
+			slog.Info("Using test Kubernetes token:", "token", testK8sToken)
+
 			return testK8sToken
 		}
 		token := os.Args[1]
 		return token
 	}
 	fmt.Println("Usage: jwtp [ token | -test ]")
-	os.Exit(1)
+	os.Exit(0)
 	return
 }
 
 // from jwt docs libarry example
-var tokenString string = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmb28iOiJiYXIiLCJpc3MiOiJ0ZXN0IiwiYXVkIjoic2luZ2xlIn0.QAWg1vGvnqRuCFTMcPkjZljXHh8U3L_qUjszOtQbeaA"
+const tokenString string = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmb28iOiJiYXIiLCJpc3MiOiJ0ZXN0IiwiYXVkIjoic2luZ2xlIn0.QAWg1vGvnqRuCFTMcPkjZljXHh8U3L_qUjszOtQbeaA"
 
-func main() {
-	rawToken := getToken()
-
+// Parses rawToken to string of either json or simple output when os.Args has "-nojson"
+func parseToken(rawToken string) (string, error) {
 	token, _, err := jwt.NewParser().ParseUnverified(rawToken, jwt.MapClaims{})
 	if err != nil {
-		log.Fatalf("Error parsing token: %v", err)
+		slog.Error("parseToken", "err", err)
+		return "", err
 	}
-
+	var output string
 	if claims, ok := token.Claims.(jwt.MapClaims); ok {
-
 		if argsContains("-nojson") {
 			for k, v := range claims {
-				fmt.Printf("%s: %v\n", k, v)
+				output = output + fmt.Sprintf("%s: %v\n", k, v)
 			}
 		} else {
 			jsonBytes, err := json.MarshalIndent(claims, "", "  ")
 			if err != nil {
-				log.Fatalf("Error marshalling claims to JSON: %v", err)
+				return "", fmt.Errorf("Error marshalling claims to JSON: %w", err)
 			}
-			fmt.Println(string(jsonBytes))
+			output = string(jsonBytes)
 		}
-
 	} else {
-		log.Println("Unable to parse claims as MapClaims")
+		return "", errors.New("Unable to parse claims as MapClaims")
+
 	}
+	return output, nil
+
+}
+
+func testLogging() {
+	slog.Debug("Debug log test", "user", os.Getenv("USER"))
+	slog.Info("Info log test", "key", "value")
+	slog.Error("Error log test",
+		"home", slog.StringValue(os.Getenv("HOME")))
+}
+
+type Config struct {
+	VerboseLogs bool // whether to print debug logs
+	TestToken   bool
+}
+
+// Returns closer for logfile output. Is nil when redirected to stdout, so test before calling Close() on it
+func (cfg Config) setupLogging() io.Closer {
+	programLevel := new(slog.LevelVar) // Info by default
+	if cfg.VerboseLogs {
+		programLevel.Set(slog.LevelDebug)
+	}
+
+	var logOutput io.Writer
+	var closer io.Closer
+	filename, ok := os.LookupEnv("LOG_FILE")
+	if ok {
+		file, err := os.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+		if err != nil {
+			panic(err)
+		}
+		logOutput = file
+		closer = file
+	} else {
+		logOutput = os.Stdout
+	}
+	h := slog.NewTextHandler(logOutput, &slog.HandlerOptions{Level: programLevel})
+	logger := slog.New(h)
+
+	slog.SetDefault(logger)
+
+	//testLogging()
+	return closer
+}
+
+func main() {
+	cfg := Config{
+		VerboseLogs: true,
+	}
+	closer := cfg.setupLogging()
+	if closer != nil {
+		defer closer.Close()
+	}
+
+	rawToken := getToken()
+	parsedToken, err := parseToken(rawToken)
+	if err != nil {
+		slog.Error("parsedToken result", "err", err)
+		os.Exit(1)
+	}
+
+	fmt.Println(parsedToken)
 }
 
 // trSegments 0: eyJhbGciOiJSUzI1NiIsImtpZCI6ImxJSTRtd3oyQlBQeEM3RXE5cF82T3B2VEgyRTQ5a09aQXpPNjVNNnZGLWMifQ
