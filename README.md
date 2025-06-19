@@ -16,6 +16,12 @@ Example:
   echo <my-jwt-token> | jwtp
 ```
 
+# Install
+
+``` bash
+go install github.com/k-stz/gotok/cmd/jwtp@latest
+```
+
 # Inspiration
 Provide the following functionality as a go CLI:
 ```bash
