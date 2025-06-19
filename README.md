@@ -1,5 +1,20 @@
 
+# Usage
+```shell
+Usage: jwtp [ token | -test | - ] [-v]
 
+  jwtp decodes JSON web tokens. Can Read from STDIN or from from token given as first arg.
+  - If 'token' is provided, it's used directly.
+  - If '-' is given, or input is piped, token is read from stdin.
+
+Options:
+  -v       Enable verbose logging
+  -test    Use a built-in test token
+
+Example:
+  jwtp eyJhbGciOiJSUzI...
+  echo <my-jwt-token> | jwtp
+```
 
 # Inspiration
 Provide the following functionality as a go CLI:
