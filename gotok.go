@@ -1,4 +1,4 @@
-package main
+package gotok
 
 import (
 	"encoding/json"
@@ -30,7 +30,7 @@ func hasStdin() (hasSize bool) {
 	// '&' is a bitwise, checking if the filemode mask matches with ModeCharDevice ('c')
 	// overlaying it with AND will only be non-zero if they allign
 	if (stat.Mode() & os.ModeCharDevice) != 0 {
-		slog.Info(("Nothing on stdin: no ModeCharDevice in: pipe something into the program"))
+		slog.Debug(("Nothing on stdin: no ModeCharDevice in: pipe something into the program"))
 		return false
 	}
 	return true
@@ -64,7 +64,21 @@ func getToken() (token string) {
 		token := os.Args[1]
 		return token
 	}
-	fmt.Println("Usage: jwtp [ token | -test ]")
+
+	fmt.Println(`Usage: jwtp [ token | -test | - ] [-v]
+
+  jwtp decodes JSON web tokens. Can Read from STDIN or from from token given as first arg.
+  - If 'token' is provided, it's used directly.
+  - If '-' is given, or input is piped, token is read from stdin.
+
+Options:
+  -v       Enable verbose logging
+  -test    Use a built-in test token
+
+Example:
+  jwtp eyJhbGciOiJSUzI...
+  echo <my-jwt-token> | jwtp
+`)
 	os.Exit(0)
 	return
 }
@@ -159,14 +173,6 @@ func (cfg Config) Start() (token string) {
 	}
 
 	return parsedToken
-}
-
-func main() {
-	cfg := Config{
-		VerboseLogs: true,
-	}
-	output := cfg.Start()
-	fmt.Println(output)
 }
 
 // trSegments 0: eyJhbGciOiJSUzI1NiIsImtpZCI6ImxJSTRtd3oyQlBQeEM3RXE5cF82T3B2VEgyRTQ5a09aQXpPNjVNNnZGLWMifQ
