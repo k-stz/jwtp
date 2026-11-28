@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -51,20 +52,30 @@ func argsContains(option string) bool {
 
 // Prints the help page and exits
 func printUsage() {
-	fmt.Print(`Usage: jwtp [ token | -test | - ] [-v] [--help]
+	fmt.Print(`Usage: jwtp [ token | -test | - ] [-H] [-P] [-S] [-A] [-v] [--help]
 
   jwtp decodes JSON Web Tokens. It can read the token from STDIN or from the first argument.
   - If 'token' is provided, it's used directly.
   - If '-' is given, or input is piped, the token is read from STDIN.
 
+  By default only the payload (claims) is printed.
+
 Options:
-  -v       Enable verbose logging
-  -test    Use a built-in test token
-  --help   Print this help page
+  -H, --header      Print the decoded header
+  -P, --payload     Print the decoded payload (default; use it to combine with -H or -S)
+  -S, --signature   Print the signature (base64url, as in the token)
+  -A, --all         Print header, payload and signature as one JSON object
+  -v                Enable verbose logging
+  -test             Use a built-in test token
+  --help            Print this help page
+
+  Combining -H, -P and -S prints the selected parts as one JSON object.
 
 Examples:
   jwtp eyJhbGciOiJSUzI...
   echo <my-jwt-token> | jwtp
+  jwtp -H eyJhbGciOiJSUzI...
+  jwtp -A -test
 `)
 	os.Exit(0)
 }
@@ -79,14 +90,15 @@ func getToken() (token string) {
 	if hasStdin() {
 		return ReadInput(inputReader)
 	}
-	if len(os.Args) > 1 {
-		if os.Args[1] == "-test" {
-			slog.Info("Using test Kubernetes token:", "token", testK8sToken)
-
-			return testK8sToken
+	if argsContains("-test") {
+		slog.Info("Using test Kubernetes token:", "token", testK8sToken)
+		return testK8sToken
+	}
+	// the token is the first argument that isn't a switch, so switches can come before or after it
+	for _, arg := range os.Args[1:] {
+		if !strings.HasPrefix(arg, "-") {
+			return arg
 		}
-		token := os.Args[1]
-		return token
 	}
 
 	printUsage()
@@ -96,32 +108,105 @@ func getToken() (token string) {
 // from jwt docs libarry example
 const tokenString string = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmb28iOiJiYXIiLCJpc3MiOiJ0ZXN0IiwiYXVkIjoic2luZ2xlIn0.QAWg1vGvnqRuCFTMcPkjZljXHh8U3L_qUjszOtQbeaA"
 
-// Parses rawToken to string of either json or simple output when os.Args has "-nojson"
-func parseToken(rawToken string) (string, error) {
-	token, _, err := jwt.NewParser().ParseUnverified(rawToken, jwt.MapClaims{})
+// Which parts of the JWT to print
+type outputParts struct {
+	Header    bool
+	Payload   bool
+	Signature bool
+}
+
+// Reads the part-selection switches from os.Args. Defaults to the payload (claims) only.
+func selectedParts() outputParts {
+	if argsContains("--all") || argsContains("-A") {
+		return outputParts{Header: true, Payload: true, Signature: true}
+	}
+	parts := outputParts{
+		Header:    argsContains("--header") || argsContains("-H"),
+		Signature: argsContains("--signature") || argsContains("-S"),
+	}
+	// --payload/-P is only needed when combining the payload with -H or -S
+	parts.Payload = argsContains("--payload") || argsContains("-P") || (!parts.Header && !parts.Signature)
+	return parts
+}
+
+// Combined output; field order here is the print order: header, payload, signature
+type decodedJWT struct {
+	Header    map[string]any `json:"header,omitempty"`
+	Payload   jwt.MapClaims  `json:"payload,omitempty"`
+	Signature string         `json:"signature,omitempty"`
+}
+
+func formatMap(m map[string]any) (string, error) {
+	if argsContains("-nojson") {
+		var output string
+		for k, v := range m {
+			output = output + fmt.Sprintf("%s: %v\n", k, v)
+		}
+		return output, nil
+	}
+	jsonBytes, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("Error marshalling to JSON: %w", err)
+	}
+	return string(jsonBytes), nil
+}
+
+// Parses rawToken to string of either json or simple output when os.Args has "-nojson".
+// Which parts of the token are printed is controlled by parts.
+func parseToken(rawToken string, parts outputParts) (string, error) {
+	token, segments, err := jwt.NewParser().ParseUnverified(rawToken, jwt.MapClaims{})
 	if err != nil {
 		slog.Error("parseToken", "err", err)
 		return "", err
 	}
-	var output string
-	if claims, ok := token.Claims.(jwt.MapClaims); ok {
-		if argsContains("-nojson") {
-			for k, v := range claims {
-				output = output + fmt.Sprintf("%s: %v\n", k, v)
-			}
-		} else {
-			jsonBytes, err := json.MarshalIndent(claims, "", "  ")
-			if err != nil {
-				return "", fmt.Errorf("Error marshalling claims to JSON: %w", err)
-			}
-			output = string(jsonBytes)
-		}
-	} else {
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
 		return "", errors.New("Unable to parse claims as MapClaims")
-
 	}
-	return output, nil
+	// The signature is binary, so print it in its original base64url form
+	signature := segments[2]
 
+	// A single part is printed on its own, so it can be piped into e.g. jq directly
+	switch parts {
+	case outputParts{Header: true}:
+		return formatMap(token.Header)
+	case outputParts{Payload: true}:
+		return formatMap(claims)
+	case outputParts{Signature: true}:
+		return signature, nil
+	}
+
+	// Several parts: print them as one object with a key per part
+	decoded := decodedJWT{}
+	if parts.Header {
+		decoded.Header = token.Header
+	}
+	if parts.Payload {
+		decoded.Payload = claims
+	}
+	if parts.Signature {
+		decoded.Signature = signature
+	}
+	if argsContains("-nojson") {
+		var output string
+		if parts.Header {
+			h, _ := formatMap(decoded.Header)
+			output += "== header ==\n" + h
+		}
+		if parts.Payload {
+			p, _ := formatMap(decoded.Payload)
+			output += "== payload ==\n" + p
+		}
+		if parts.Signature {
+			output += "== signature ==\n" + signature + "\n"
+		}
+		return output, nil
+	}
+	jsonBytes, err := json.MarshalIndent(decoded, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("Error marshalling token to JSON: %w", err)
+	}
+	return string(jsonBytes), nil
 }
 
 func testLogging() {
@@ -175,8 +260,8 @@ func (cfg Config) Start() (token string) {
 		defer closer.Close()
 	}
 
-	rawToken := getToken()
-	parsedToken, err := parseToken(rawToken)
+	rawToken := strings.TrimSpace(getToken())
+	parsedToken, err := parseToken(rawToken, selectedParts())
 	if err != nil {
 		slog.Error("parsedToken result", "err", err)
 		os.Exit(1)
