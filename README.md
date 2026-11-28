@@ -19,7 +19,7 @@ Example:
 # Install
 
 ``` bash
-go install github.com/k-stz/gotok/cmd/jwtp@latest
+go install github.com/k-stz/jwtp/cmd/jwtp@latest
 ```
 
 # Inspiration

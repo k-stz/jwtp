@@ -1,4 +1,4 @@
-module github.com/k-stz/gotok
+module github.com/k-stz/jwtp
 
 go 1.24.4
 

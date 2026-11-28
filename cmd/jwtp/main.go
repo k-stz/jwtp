@@ -3,11 +3,11 @@ package main
 import (
 	"fmt"
 
-	"github.com/k-stz/gotok"
+	"github.com/k-stz/jwtp"
 )
 
 func main() {
-	cfg := gotok.Config{
+	cfg := jwtp.Config{
 		VerboseLogs: false,
 	}
 	cliOutput := cfg.Start()

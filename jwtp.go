@@ -1,4 +1,4 @@
-package gotok
+package jwtp
 
 import (
 	"encoding/json"
