@@ -49,8 +49,32 @@ func argsContains(option string) bool {
 	return false
 }
 
+// Prints the help page and exits
+func printUsage() {
+	fmt.Print(`Usage: jwtp [ token | -test | - ] [-v] [--help]
+
+  jwtp decodes JSON Web Tokens. It can read the token from STDIN or from the first argument.
+  - If 'token' is provided, it's used directly.
+  - If '-' is given, or input is piped, the token is read from STDIN.
+
+Options:
+  -v       Enable verbose logging
+  -test    Use a built-in test token
+  --help   Print this help page
+
+Examples:
+  jwtp eyJhbGciOiJSUzI...
+  echo <my-jwt-token> | jwtp
+`)
+	os.Exit(0)
+}
+
 // Tries to read Token from stdin. If none given, tries to read from cli
 func getToken() (token string) {
+	// --help takes precedence over everything, even piped input
+	if argsContains("--help") {
+		printUsage()
+	}
 	var inputReader io.Reader = os.Stdin
 	if hasStdin() {
 		return ReadInput(inputReader)
@@ -65,21 +89,7 @@ func getToken() (token string) {
 		return token
 	}
 
-	fmt.Println(`Usage: jwtp [ token | -test | - ] [-v]
-
-  jwtp decodes JSON web tokens. Can Read from STDIN or from from token given as first arg.
-  - If 'token' is provided, it's used directly.
-  - If '-' is given, or input is piped, token is read from stdin.
-
-Options:
-  -v       Enable verbose logging
-  -test    Use a built-in test token
-
-Example:
-  jwtp eyJhbGciOiJSUzI...
-  echo <my-jwt-token> | jwtp
-`)
-	os.Exit(0)
+	printUsage()
 	return
 }
 
